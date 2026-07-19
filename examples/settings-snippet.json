@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "BP_STORE_DIR=\"$HOME/.bytepress\" bun run /absolute/path/to/bytepress/examples/posttooluse-hook.ts"
+          }
+        ]
+      }
+    ]
+  }
+}

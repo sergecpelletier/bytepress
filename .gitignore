@@ -1,0 +1,6 @@
+node_modules/
+.bytepress/
+*.log
+.DS_Store
+bun.lockb
+bun.lock

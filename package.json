@@ -1,0 +1,37 @@
+{
+  "name": "bytepress",
+  "version": "0.1.0",
+  "description": "Deterministic, reversible compression for oversized agent tool output: tableify uniform JSON, enforce a byte budget, stash the byte-identical original in a content-addressed store.",
+  "license": "MIT",
+  "author": "Guy Lifshitz",
+  "type": "module",
+  "main": "src/bytepress.ts",
+  "module": "src/bytepress.ts",
+  "exports": {
+    ".": "./src/bytepress.ts"
+  },
+  "bin": {
+    "bp-retrieve": "bin/bp-retrieve.ts"
+  },
+  "files": [
+    "src",
+    "bin",
+    "examples",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "bun test tests"
+  },
+  "keywords": [
+    "compression",
+    "agents",
+    "claude-code",
+    "hooks",
+    "tool-output",
+    "context-window",
+    "bun"
+  ],
+  "engines": {
+    "bun": ">=1.0.0"
+  }
+}
