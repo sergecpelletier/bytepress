@@ -2,31 +2,106 @@
 
 Reversible, deterministic compression for oversized tool output in Claude Code hooks. Big outputs get squeezed before they reach the model; the byte-identical original stays on disk, one command away.
 
-## The problem
+## Why
 
-Agent sessions die by tool output. A `package-lock.json` read, a 200KB test log, a `--json` dump from `gh`: each one lands in the context window at full size, and the model pays for every byte on every turn after that. Truncating is lossy: the one line you needed tends to be in the part that got cut. Summarizing with a model costs tokens to save tokens, and you can't trust the summary when it matters.
+Every tool call in an agent session dumps its full output into the context window: a `package-lock.json` read, a 200KB test log, a `gh pr list --json` with 120 rows. That text does not get paid for once. It gets paid for on **every turn after that**, because the whole conversation rides along with each API call. A single 200KB log read early in a session can cost more than the rest of the session combined.
 
-BytePress takes a third route: compress with plain code, keep the original.
+You have three ways out, and two of them are bad:
+
+1. **Truncate.** Cheap, but lossy in the worst way: the one line you needed tends to be in the part that got cut, and there is no way back.
+2. **Summarize with a model.** You spend tokens to save tokens, you add latency, and you can't trust the summary at the exact moment it matters.
+3. **Compress with plain code, keep the original.** This is BytePress.
+
+## What the model sees
+
+Before — 40KB of `gh pr list --json` output entering the context window:
+
+```json
+[
+  {
+    "number": 901,
+    "title": "fix(runner): wave batch-gate invariant",
+    "state": "OPEN",
+    "author": "guy-lifshitz",
+    ...
+  },
+  ...119 more objects like this
+]
+```
+
+After — same information, half the bytes, plus a receipt:
+
+```
+⟦bp:3f9c2d1a8e4b7c60⟧ compressed 40362B→20393B; full output: bp-retrieve 3f9c2d1a8e4b7c60
+⟦bp-table cols=number	title	state	author	...⟧
+901	fix(runner): wave batch-gate invariant	OPEN	guy-lifshitz	...
+902	feat(intake): typed wave batch	MERGED	guy-lifshitz	...
+```
+
+The model reads the table like it read the JSON — nothing semantic was lost, the repeated keys and braces are gone. And because the first line names the hash, the model itself knows how to ask for the full original when it needs it.
+
+Getting the original back is one command:
+
+```
+bp-retrieve 3f9c2d1a8e4b7c60                    # full original, byte-identical
+bp-retrieve 3f9c2d1a8e4b7c60 --range 4000:8000  # just a slice
+```
 
 ## How it works
 
-A PostToolUse hook runs `compressToolOutput` on every tool result:
+BytePress runs inside a Claude Code **PostToolUse hook**. After every tool call, Claude Code hands the hook the tool's output on stdin; if the hook answers with `updatedToolOutput`, that replacement is what the model sees. The pipeline on each call:
 
 1. **Gate.** Output below 2KB, exempt tools, MCP tools, and already-compressed text pass through untouched. Kill switch: `BYTEPRESS=0`.
-2. **Tableify.** A uniform JSON array of flat objects (the shape of `gh --json`, file listings, API pages) becomes a header plus TSV rows: same data, none of the repeated keys, braces, or indentation.
-3. **Budget.** A 32KB byte budget caps whatever remains, cut at a UTF-8 boundary, with a marker recording the original size.
-4. **Stash.** Before any replacement happens, the original goes byte-for-byte into a content-addressed store keyed by SHA-256. The compressed text opens with `⟦bp:<hash>⟧`, so the model can see the compression happened and knows how to ask for the rest.
-
-Recovery is one command:
-
-```
-bp-retrieve 3f9c2d1a8e4b7c60            # full original to stdout
-bp-retrieve 3f9c2d1a8e4b7c60 --range 4000:8000
-```
+2. **Stash.** The original goes byte-for-byte into a content-addressed store keyed by SHA-256, before any replacement happens. This is what makes every later step safe.
+3. **Tableify.** A uniform JSON array of flat objects (the shape of `gh --json`, file listings, API pages) becomes a header plus TSV rows. Pure re-encoding, zero information loss, kept only if it's smaller.
+4. **Budget.** A 32KB byte cap trims whatever is still oversized, cut at a UTF-8 boundary, with a marker recording the original size. Unlike a plain truncation, the cut part is retrievable by hash.
 
 Two invariants hold everywhere. **Never inflate:** if compression wouldn't shrink the output, BytePress writes nothing and replaces nothing. **Fail open:** on any error in the hook (malformed payload, unwritable store) Claude Code keeps the original output byte-identical. The worst case is always "nothing happened."
 
 No model calls, no prompt overhead, no dependencies. The whole thing is one TypeScript file on `node:crypto`, `node:fs`, `node:path`.
+
+## How to use it
+
+**1. Install:**
+
+```
+bun add bytepress        # or: npm install bytepress
+```
+
+**2. Drop in the hook.** Copy [`examples/posttooluse-hook.ts`](examples/posttooluse-hook.ts) somewhere in your project — it's the complete hook, ~40 lines: read the payload from stdin, call `compressToolOutput`, print the replacement.
+
+**3. Wire it into `.claude/settings.json`:**
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "bun /path/to/posttooluse-hook.ts" }]
+      }
+    ]
+  }
+}
+```
+
+**4. Check it's working.** Trigger any tool call with a big output (read a lock file, run a chatty command). The output in the transcript now starts with `⟦bp:<hash>⟧`, and the original sits in `.bytepress/objects/`.
+
+**5. Recover when needed:**
+
+```
+bp-retrieve <hash> [--range a:b]
+```
+
+That's the whole integration. Tuning is env vars with safe defaults:
+
+| var | default | meaning |
+|---|---|---|
+| `BP_MIN_BYTES` | 2048 | compress nothing smaller |
+| `BP_BUDGET_BYTES` | 32768 | hard cap on what the model sees |
+| `BP_STORE_DIR` | `.bytepress` | content-addressed store for originals |
+| `BP_EXEMPT_TOOLS` | — | comma-separated tools to never touch |
+| `BYTEPRESS` | — | set to `0` to switch the whole thing off |
 
 ## Numbers
 
@@ -41,42 +116,7 @@ Measured on representative fixtures (bytes in → bytes the model sees):
 | `package-lock.json`, 800 packages | 229,089 | 32,923 | 85.6% |
 | 1KB output | 900 | — | untouched |
 
-Read the table for what it is: structured JSON shrinks 40–50% with zero information loss (tableify is a pure re-encoding). The 84–86% rows are the byte budget doing its job on outputs no model needs in full, and unlike a plain truncation, the cut half is retrievable by hash.
-
-## Install
-
-```
-bun add bytepress        # or: npm install bytepress
-```
-
-Wire the hook in `.claude/settings.json`:
-
-```json
-{
-  "hooks": {
-    "PostToolUse": [
-      {
-        "matcher": "*",
-        "hooks": [{ "type": "command", "command": "bun /path/to/examples/posttooluse-hook.ts" }]
-      }
-    ]
-  }
-}
-```
-
-`examples/posttooluse-hook.ts` is a complete working hook (~40 lines): read the payload from stdin, call `compressToolOutput`, emit `hookSpecificOutput.updatedToolOutput`. Copy it, point the settings entry at it, done.
-
-## Configuration
-
-Everything is env vars with safe defaults:
-
-| var | default | meaning |
-|---|---|---|
-| `BP_MIN_BYTES` | 2048 | compress nothing smaller |
-| `BP_BUDGET_BYTES` | 32768 | hard cap on what the model sees |
-| `BP_STORE_DIR` | `.bytepress` | content-addressed store for originals |
-| `BP_EXEMPT_TOOLS` | — | comma-separated tools to never touch |
-| `BYTEPRESS` | — | set to `0` to switch the whole thing off |
+Read the table for what it is: structured JSON shrinks 40–50% with zero information loss (tableify is a pure re-encoding). The 84–86% rows are the byte budget doing its job on outputs no model needs in full, and the cut half stays retrievable by hash.
 
 ## vs. caveman and friends
 
