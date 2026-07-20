@@ -1,7 +1,7 @@
 {
   "name": "bytepress",
   "version": "0.1.0",
-  "description": "Deterministic, reversible compression for oversized agent tool output: tableify uniform JSON, enforce a byte budget, stash the byte-identical original in a content-addressed store.",
+  "description": "Reversible deterministic tool-output compression for Claude Code hooks",
   "license": "MIT",
   "author": "Guy Lifshitz",
   "type": "module",
@@ -17,21 +17,30 @@
     "src",
     "bin",
     "examples",
+    "README.md",
     "LICENSE"
   ],
   "scripts": {
     "test": "bun test tests"
   },
   "keywords": [
-    "compression",
-    "agents",
     "claude-code",
     "hooks",
+    "compression",
     "tool-output",
     "context-window",
-    "bun"
+    "tokens",
+    "llm"
   ],
   "engines": {
     "bun": ">=1.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/guy-lifshitz/bytepress.git"
+  },
+  "homepage": "https://github.com/guy-lifshitz/bytepress#readme",
+  "bugs": {
+    "url": "https://github.com/guy-lifshitz/bytepress/issues"
   }
 }
