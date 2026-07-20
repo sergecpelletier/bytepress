@@ -14,7 +14,7 @@ You have three ways out, and two of them are bad:
 
 ## What the model sees
 
-Before — 40KB of `gh pr list --json` output entering the context window:
+Before: 40KB of `gh pr list --json` output entering the context window:
 
 ```json
 [
@@ -29,7 +29,7 @@ Before — 40KB of `gh pr list --json` output entering the context window:
 ]
 ```
 
-After — same information, half the bytes, plus a receipt:
+After: same information, half the bytes, plus a receipt:
 
 ```
 ⟦bp:3f9c2d1a8e4b7c60⟧ compressed 40362B→20393B; full output: bp-retrieve 3f9c2d1a8e4b7c60
@@ -38,7 +38,7 @@ After — same information, half the bytes, plus a receipt:
 902	feat(intake): typed wave batch	MERGED	guy-lifshitz	...
 ```
 
-The model reads the table like it read the JSON — nothing semantic was lost, the repeated keys and braces are gone. And because the first line names the hash, the model itself knows how to ask for the full original when it needs it.
+The model reads the table like it read the JSON: nothing semantic was lost, the repeated keys and braces are gone. And because the first line names the hash, the model itself knows how to ask for the full original when it needs it.
 
 Getting the original back is one command:
 
@@ -68,7 +68,7 @@ No model calls, no prompt overhead, no dependencies. The whole thing is one Type
 bun add bytepress        # or: npm install bytepress
 ```
 
-**2. Drop in the hook.** Copy [`examples/posttooluse-hook.ts`](examples/posttooluse-hook.ts) somewhere in your project — it's the complete hook, ~40 lines: read the payload from stdin, call `compressToolOutput`, print the replacement.
+**2. Drop in the hook.** Copy [`examples/posttooluse-hook.ts`](examples/posttooluse-hook.ts) somewhere in your project. It's the complete hook, ~40 lines: read the payload from stdin, call `compressToolOutput`, print the replacement.
 
 **3. Wire it into `.claude/settings.json`:**
 
@@ -125,10 +125,10 @@ Read the table for what it is: structured JSON shrinks 40–50% with zero inform
 | | caveman | BytePress |
 |---|---|---|
 | what it compresses | model *output* (its own prose) | tool *output* entering context |
-| mechanism | prompt skill — the model does the compressing | deterministic code — no model involved |
+| mechanism | prompt skill; the model does the compressing | deterministic code, no model involved |
 | lossy? | yes, by design | tableify is lossless; budget cuts are recoverable by hash |
 | overhead | ~1–1.5K input tokens per turn for the skill itself | zero prompt tokens; microseconds of CPU |
-| failure mode | model drifts out of caveman-speak | fail-open — original passes through untouched |
+| failure mode | model drifts out of caveman-speak | fail-open: original passes through untouched |
 
 They compose. Caveman shrinks what the model says; BytePress shrinks what the model reads. Semantic approaches like [caveman-compression](https://github.com/wilpel/caveman-compression) (strip predictable grammar, keep the surprising words) sit in between: better ratios than re-encoding, but a model or NLP pass in the loop and no way back to the original. BytePress stays on the boring end of that spectrum on purpose: the compression a hook can do in a subprocess, as plain code, with a receipt.
 
@@ -138,7 +138,7 @@ TokenJuice in [tinyhumansai/openhuman](https://github.com/tinyhumansai/openhuman
 
 ## See also
 
-[ByteDigger](https://github.com/guy-lifshitz/bytedigger) — a software factory that drives the whole SDLC through deterministic checks. BytePress is the same philosophy applied to one narrow problem: the cheapest layer that can do the job is code, not a model.
+[ByteDigger](https://github.com/guy-lifshitz/bytedigger) is a software factory that drives the whole SDLC through deterministic checks. BytePress is the same philosophy applied to one narrow problem: the cheapest layer that can do the job is code, not a model.
 
 ## License
 
