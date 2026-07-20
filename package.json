@@ -1,5 +1,5 @@
 {
-  "name": "bytepress",
+  "name": "@guy-lifshitz/bytepress",
   "version": "0.1.0",
   "description": "Reversible deterministic tool-output compression for Claude Code hooks",
   "license": "MIT",

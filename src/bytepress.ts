@@ -73,6 +73,20 @@ export function loadBpConfig(
 // present, stdout taking precedence over content.
 const RESPONSE_TEXT_FIELDS = ["stdout", "content"] as const;
 
+// Claude Code's Read tool nests its text one level down:
+// `{type: "text", file: {filePath, content, numLines, ...}}` — checked only
+// after the top-level fields miss, so stdout/content keep precedence.
+function nestedFileContent(
+  obj: Record<string, unknown>,
+): string | null {
+  const file = obj.file;
+  if (typeof file !== "object" || file === null || Array.isArray(file)) {
+    return null;
+  }
+  const content = (file as Record<string, unknown>).content;
+  return typeof content === "string" ? content : null;
+}
+
 function firstStringField(
   obj: Record<string, unknown>,
   keys: readonly string[],
@@ -94,6 +108,8 @@ export function extractResponseText(toolResponse: unknown): string | null {
     const obj = toolResponse as Record<string, unknown>;
     const match = firstStringField(obj, RESPONSE_TEXT_FIELDS);
     if (match) return match.value;
+    const nested = nestedFileContent(obj);
+    if (nested !== null) return nested;
   }
   return null;
 }
@@ -321,7 +337,9 @@ export function compressToolOutput(
  * Wrap a compressed result back into the shape of the original
  * `tool_response` payload: a plain string in → a plain string out; an
  * object carrying `stdout`/`content` in → the same object with only that
- * field replaced (all sibling keys/values preserved).
+ * field replaced (all sibling keys/values preserved); a Read-shaped object
+ * carrying text at `file.content` in → the same object with only
+ * `file.content` replaced (siblings at both levels preserved).
  */
 export function buildHookOutput(
   result: BpResult,
@@ -338,6 +356,12 @@ export function buildHookOutput(
     const match = firstStringField(obj, RESPONSE_TEXT_FIELDS);
     if (match) {
       updatedToolOutput = { ...obj, [match.key]: result.updatedText };
+    } else if (nestedFileContent(obj) !== null) {
+      const file = obj.file as Record<string, unknown>;
+      updatedToolOutput = {
+        ...obj,
+        file: { ...file, content: result.updatedText },
+      };
     }
   }
 

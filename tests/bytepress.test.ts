@@ -49,6 +49,79 @@ describe("bytepress lib compressor", () => {
     expect(extractResponseText({ stdout: "hello" })).toBe("hello");
   });
 
+  // AC2e-h — Claude Code Read-tool payload shape (text nested at file.content)
+  test("AC2e: extractResponseText returns nested file.content for Read-shaped payload", async () => {
+    const { extractResponseText } = await loadLib();
+    const payload = {
+      type: "text",
+      file: {
+        filePath: "/tmp/x.txt",
+        content: "read file body",
+        numLines: 1,
+        startLine: 1,
+        totalLines: 1,
+      },
+    };
+    expect(extractResponseText(payload)).toBe("read file body");
+  });
+
+  test("AC2f: top-level stdout still takes precedence over nested file.content", async () => {
+    const { extractResponseText } = await loadLib();
+    const payload = {
+      stdout: "top-level wins",
+      file: { filePath: "/tmp/x.txt", content: "nested loses" },
+    };
+    expect(extractResponseText(payload)).toBe("top-level wins");
+  });
+
+  test("AC2g: compressToolOutput + buildHookOutput round-trip on Read-shaped payload", async () => {
+    const { loadBpConfig, compressToolOutput, buildHookOutput } =
+      await loadLib();
+    const { mkdtempSync, realpathSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const storeDir = realpathSync(mkdtempSync(join(tmpdir(), "bp-test-")));
+    const cfg = loadBpConfig({ BP_STORE_DIR: storeDir });
+
+    // >2048-byte uniform JSON array of ≥3 flat objects so tableify fires.
+    const rows = Array.from({ length: 40 }, (_, i) => ({
+      id: i,
+      name: `row-name-number-${i}-padded-out-to-be-much-longer-for-size`,
+      active: i % 2 === 0,
+    }));
+    const content = JSON.stringify(rows);
+    expect(Buffer.byteLength(content, "utf8")).toBeGreaterThan(2048);
+
+    const payload = {
+      type: "text",
+      file: {
+        filePath: "/tmp/big.json",
+        content,
+        numLines: 1,
+        startLine: 1,
+        totalLines: 1,
+      },
+    };
+    const result = compressToolOutput(
+      { tool_name: "Read", tool_response: payload, session_id: null },
+      cfg,
+    );
+    expect(result).not.toBeNull();
+
+    const hook = buildHookOutput(result!, payload);
+    const out = hook.hookSpecificOutput.updatedToolOutput as any;
+    expect(out.file.content.startsWith("⟦bp:")).toBe(true);
+    // Siblings at both levels preserved.
+    expect(out.type).toBe("text");
+    expect(out.file.filePath).toBe("/tmp/big.json");
+    expect(out.file.numLines).toBe(1);
+  });
+
+  test("AC2h: non-object file field is not extracted", async () => {
+    const { extractResponseText } = await loadLib();
+    expect(extractResponseText({ file: "not-an-object" })).toBeNull();
+  });
+
   // AC3 — table-ification positive
   test("AC3: tableifyJsonArray produces smaller table preserving scalars", async () => {
     const { tableifyJsonArray } = await loadLib();

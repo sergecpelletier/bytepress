@@ -84,7 +84,7 @@ No model calls, no prompt overhead, no dependencies. The whole thing is one Type
 **1. Install:**
 
 ```
-bun add bytepress        # or: npm install bytepress
+bun add @guy-lifshitz/bytepress        # or: npm install @guy-lifshitz/bytepress
 ```
 
 **2. Drop in the hook.** Copy [`examples/posttooluse-hook.ts`](examples/posttooluse-hook.ts) somewhere in your project. It's the complete hook, ~40 lines: read the payload from stdin, call `compressToolOutput`, print the replacement.
@@ -112,6 +112,14 @@ bun add bytepress        # or: npm install bytepress
 bp-retrieve <hash> [--range a:b]
 ```
 
+**One setting worth pairing with it.** Claude Code truncates Bash output on its own — `BASH_MAX_OUTPUT_LENGTH`, ~30K characters by default — and that cut is permanent: the tail is gone, nothing to retrieve. It also happens *before* hooks run, so with default settings the harness trims most oversized Bash output first, before BytePress's byte budget gets a turn. Raise the harness limit and let BytePress do the cutting instead, since its cut keeps the original:
+
+```json
+{ "env": { "BASH_MAX_OUTPUT_LENGTH": "200000" } }
+```
+
+With that in `settings.json`, a 200KB command output reaches the hook intact, the model sees 32KB plus a hash, and `bp-retrieve` has the whole thing.
+
 That's the whole integration. Tuning is env vars with safe defaults:
 
 | var | default | meaning |
@@ -135,7 +143,7 @@ Measured on representative fixtures (bytes in → bytes the model sees):
 | `package-lock.json`, 800 packages | 229,089 | 32,923 | 85.6% |
 | 1KB output | 900 | — | untouched |
 
-Read the table for what it is: structured JSON shrinks 40–50% with zero information loss (tableify is a pure re-encoding). The 84–86% rows are the byte budget doing its job on outputs no model needs in full, and the cut half stays retrievable by hash.
+Read the table for what it is: structured JSON shrinks 40–50% with zero information loss (tableify is a pure re-encoding). The 84–86% rows are the byte budget doing its job on outputs no model needs in full, and the cut half stays retrievable by hash. One honest caveat: those big-output rows assume the output reaches the hook intact — true for file reads, and true for Bash once you raise `BASH_MAX_OUTPUT_LENGTH` as described above. On stock settings the harness trims Bash output to ~30K by itself, with no way back, and BytePress's contribution there is the JSON re-encoding, not the byte cap.
 
 ## vs. caveman and friends
 
