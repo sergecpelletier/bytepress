@@ -132,9 +132,9 @@ Read the table for what it is: structured JSON shrinks 40–50% with zero inform
 
 They compose. Caveman shrinks what the model says; BytePress shrinks what the model reads. Semantic approaches like [caveman-compression](https://github.com/wilpel/caveman-compression) (strip predictable grammar, keep the surprising words) sit in between: better ratios than re-encoding, but a model or NLP pass in the loop and no way back to the original. BytePress stays on the boring end of that spectrum on purpose: the compression a hook can do in a subprocess, as plain code, with a receipt.
 
-## Credit
+## Prior art
 
-The idea — squeeze tool output in a hook, keep it reversible — comes from TokenJuice in [tinyhumansai/openhuman](https://github.com/tinyhumansai/openhuman). None of their code is used here (openhuman is GPL-3.0; this is a clean-room implementation, MIT), but the pattern is theirs and it's a good one.
+TokenJuice in [tinyhumansai/openhuman](https://github.com/tinyhumansai/openhuman) does, by its description, the same thing. Their code is GPL-3.0 and none of it was read or used here, so the resemblance is by assumption: BytePress is an independent MIT implementation of what appears to be the same idea.
 
 ## See also
 
