@@ -12,6 +12,20 @@ You have three ways out, and two of them are bad:
 2. **Summarize with a model.** You spend tokens to save tokens, you add latency, and you can't trust the summary at the exact moment it matters.
 3. **Compress with plain code, keep the original.** This is BytePress.
 
+### What that costs in practice
+
+Rough conversion: 4 bytes of tool output ≈ 1 token. A 200KB test log is ~50,000 tokens. If the session runs another 40 turns, that one log alone contributes ~2,000,000 cumulative input tokens. At Opus pricing ($5 per million input tokens) that's about **$10 from a single log read**, or around $1 with prompt caching, since cached reads bill at a tenth of the rate. With BytePress the same log enters the context as at most 32KB (~8,000 tokens): about $0.30 over the same 40 turns, pennies with caching. A chatty session tends to have several such reads.
+
+If you're on a subscription rather than per-token billing, the currency is different but the bill is the same: context window. A few oversized outputs push a session into compaction, and compaction is a lossy summary of your own working history. Keeping tool output small delays that cliff.
+
+### Who should install this
+
+- **Claude Code users whose sessions touch big files** — lock files, `node_modules` listings, long test or build logs, `gh`/`kubectl`/`aws` JSON dumps. That's most people doing real work in a repo.
+- **Anyone paying per token** for agent harnesses built on Claude Code hooks: the savings compound with session length.
+- **Long-session users on subscriptions** who keep hitting compaction and losing context detail.
+
+Who shouldn't bother: sessions built of small outputs (quick Q&A, short scripts) never trip the 2KB threshold, and BytePress will sit idle. MCP tool outputs are exempt by default. It compresses *tool output* only — it never touches prompts, model responses, or content you paste in yourself.
+
 ## What the model sees
 
 Before: 40KB of `gh pr list --json` output entering the context window:
