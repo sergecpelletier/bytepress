@@ -14,9 +14,14 @@ You have three ways out, and two of them are bad:
 
 ### What that costs in practice
 
-Rough conversion: 4 bytes of tool output ≈ 1 token. A 200KB test log is ~50,000 tokens. If the session runs another 40 turns, that one log alone contributes ~2,000,000 cumulative input tokens. At Opus pricing ($5 per million input tokens) that's about **$10 from a single log read**, or around $1 with prompt caching, since cached reads bill at a tenth of the rate. With BytePress the same log enters the context as at most 32KB (~8,000 tokens): about $0.30 over the same 40 turns, pennies with caching. A chatty session tends to have several such reads.
+One 200KB log read, session runs 40 more turns, Opus at $5/M input tokens (~4 bytes/token):
 
-If you're on a subscription rather than per-token billing, the currency is different but the bill is the same: context window. A few oversized outputs push a session into compaction, and compaction is a lossy summary of your own working history. Keeping tool output small delays that cliff.
+| | tokens in context | ×40 turns | uncached | cached (0.1×) |
+|---|---|---|---|---|
+| without BytePress | ~50,000 | ~2.0M | ~$10 | ~$1 |
+| with BytePress (32KB cap) | ~8,000 | ~0.3M | ~$1.60 | ~$0.16 |
+
+That's one read; a chatty session has several. On a subscription the bill is context window instead of dollars: fewer oversized outputs means later compaction, and compaction is a lossy summary of your own working history.
 
 ### Who should install this
 
