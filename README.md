@@ -112,6 +112,25 @@ bun add @guy-lifshitz/bytepress        # or: npm install @guy-lifshitz/bytepress
 bp-retrieve <hash> [--range a:b]
 ```
 
+### Devin CLI
+
+This fork also reads Devin's `tool_response.output` field and exempts Devin's tool names (`todo_write`, `ask_user_question`, `mcp_call_tool`) by default. Wiring goes in `~/.config/devin/config.json` under the `"hooks"` key (or a project's `.devin/hooks.v1.json`):
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "",
+        "hooks": [{ "type": "command", "command": "BP_STORE_DIR=$HOME/.cache/bytepress bun /path/to/bytepress/examples/posttooluse-hook.ts" }]
+      }
+    ]
+  }
+}
+```
+
+Setting `BP_STORE_DIR` keeps the stash out of your repos; recover with `BP_STORE_DIR=$HOME/.cache/bytepress bun /path/to/bytepress/bin/bp-retrieve.ts <hash>`.
+
 **One setting worth pairing with it.** Claude Code truncates Bash output on its own — `BASH_MAX_OUTPUT_LENGTH`, ~30K characters by default — and that cut is permanent: the tail is gone, nothing to retrieve. It also happens *before* hooks run, so with default settings the harness trims most oversized Bash output first, before BytePress's byte budget gets a turn. Raise the harness limit and let BytePress do the cutting instead, since its cut keeps the original:
 
 ```json

@@ -224,4 +224,61 @@ describe("bytepress lib compressor", () => {
 
     expect(bpMarker("abcdef0123456789")).toBe("⟦bp:abcdef0123456789⟧");
   });
+
+  // D1 — Devin CLI tool_response shape: {success, output, error}
+  test("D1: extractResponseText reads Devin output field", async () => {
+    const { extractResponseText } = await loadLib();
+    const resp = { success: true, output: "devin output text", error: null };
+    expect(extractResponseText(resp)).toBe("devin output text");
+  });
+
+  test("D2: buildHookOutput replaces only output, preserves success/error", async () => {
+    const { loadBpConfig, compressToolOutput, buildHookOutput } =
+      await loadLib();
+    const { mkdtempSync, realpathSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const storeDir = realpathSync(mkdtempSync(join(tmpdir(), "bp-test-")));
+    const cfg = loadBpConfig({ BP_STORE_DIR: storeDir });
+
+    // Must exceed the 32KB budget — a small output fails the never-inflate
+    // check (the preamble alone would make it larger) and returns null.
+    const resp = { success: true, output: "x".repeat(40 * 1024), error: null };
+    const result = compressToolOutput(
+      { tool_name: "exec", tool_response: resp, session_id: null },
+      cfg,
+    );
+    expect(result).not.toBeNull();
+    const hook = buildHookOutput(result!, resp);
+    const out = hook.hookSpecificOutput.updatedToolOutput as any;
+    expect(out.output.startsWith("⟦bp:")).toBe(true);
+    expect(out.success).toBe(true);
+    expect(out.error).toBeNull();
+  });
+
+  // D3 — Devin tool names exempt
+  test("D3: Devin tool names are exempt", async () => {
+    const { shouldCompress, loadBpConfig } = await loadLib();
+    const cfg = loadBpConfig({});
+    const big = "x".repeat(100 * 1024);
+    expect(shouldCompress("todo_write", big, cfg)).toBe(false);
+    expect(shouldCompress("ask_user_question", big, cfg)).toBe(false);
+    expect(shouldCompress("mcp_call_tool", big, cfg)).toBe(false);
+    expect(shouldCompress("exec", big, cfg)).toBe(true);
+  });
+
+  // D4 — budget keeps the tail: error-at-bottom stays visible
+  test("D4: enforceByteBudget preserves tail content", async () => {
+    const { enforceByteBudget, bpHash, bpMarker } = await loadLib();
+    const head = "HEAD-" + "h".repeat(5000);
+    const middle = "m".repeat(100 * 1024);
+    const tail = "n".repeat(5000) + "-TAIL-ERROR: boom";
+    const text = head + middle + tail;
+    const marker = bpMarker(bpHash(text));
+    const out = enforceByteBudget(text, 8192, marker);
+    expect(out.startsWith("HEAD-")).toBe(true);
+    expect(out.endsWith("-TAIL-ERROR: boom")).toBe(true);
+    expect(out.includes("⟦bp-truncated")).toBe(true);
+    expect(out.includes("�")).toBe(false);
+  });
 });

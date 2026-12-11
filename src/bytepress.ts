@@ -24,6 +24,13 @@ const DEFAULT_EXEMPT_TOOLS = [
   "TodoWrite",
   "AskUserQuestion",
   "ExitPlanMode",
+  // Devin CLI tool names: interactive/agent tools whose output is small
+  // or must reach the model verbatim. `mcp_call_tool` is exempt because
+  // Devin routes every MCP call through one tool name — MCP responses
+  // are structured payloads the model needs intact.
+  "todo_write",
+  "ask_user_question",
+  "mcp_call_tool",
 ];
 const DEFAULT_STORE_DIR = ".bytepress";
 
@@ -70,8 +77,10 @@ export function loadBpConfig(
 
 // Shared by extractResponseText (read) and buildHookOutput (replace): a
 // tool_response payload carries its text under whichever of these fields is
-// present, stdout taking precedence over content.
-const RESPONSE_TEXT_FIELDS = ["stdout", "content"] as const;
+// present. `output` is Devin CLI's field ({success, output, error});
+// `stdout`/`content` are Claude Code's. Devin is checked first — a payload
+// carrying both is not a real-world shape.
+const RESPONSE_TEXT_FIELDS = ["output", "stdout", "content"] as const;
 
 // Claude Code's Read tool nests its text one level down:
 // `{type: "text", file: {filePath, content, numLines, ...}}` — checked only
@@ -196,6 +205,20 @@ export function truncateAtUtf8Boundary(text: string, maxBytes: number): string {
   return buf.subarray(0, end).toString("utf8");
 }
 
+export function truncateAtUtf8BoundaryStart(
+  text: string,
+  keepBytes: number,
+): string {
+  const buf = Buffer.from(text, "utf8");
+  if (buf.length <= keepBytes) return text;
+  let start = buf.length - keepBytes;
+  // Advance past continuation bytes so the tail starts on a char boundary.
+  while (start < buf.length && (buf[start] & 0xc0) === 0x80) {
+    start++;
+  }
+  return buf.subarray(start).toString("utf8");
+}
+
 export function enforceByteBudget(
   text: string,
   budgetBytes: number,
@@ -203,8 +226,13 @@ export function enforceByteBudget(
 ): string {
   if (Buffer.byteLength(text, "utf8") <= budgetBytes) return text;
   const origLen = Buffer.byteLength(text, "utf8");
-  const truncated = truncateAtUtf8Boundary(text, budgetBytes);
-  return `${truncated}\n⟦bp-truncated orig=${origLen}B⟧ ${marker}`;
+  // Keep head AND tail: errors in test/build/log output live at the end, so a
+  // head-only cut drops exactly the lines that matter. 3/4 head, 1/4 tail.
+  const headBytes = Math.floor((budgetBytes * 3) / 4);
+  const tailBytes = budgetBytes - headBytes;
+  const head = truncateAtUtf8Boundary(text, headBytes);
+  const tail = truncateAtUtf8BoundaryStart(text, tailBytes);
+  return `${head}\n⟦bp-truncated orig=${origLen}B⟧ ${marker}\n${tail}`;
 }
 
 export function bpHash(content: string): string {
